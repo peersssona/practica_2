@@ -1,0 +1,51 @@
+services:
+  # Векторная БД — хранит эмбеддинги чанков и делает ANN-поиск по косинусному сходству (индекс HNSW).
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: rag_qdrant
+    ports:
+      - "6333:6333"   # REST / dashboard
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  # Реляционная БД — хранит текст чанков + метаданные и используется для полнотекстового поиска
+  # (tsvector/GIN), который комбинируется с векторным поиском в гибридном поиске.
+  postgres:
+    image: postgres:16
+    container_name: rag_postgres
+    environment:
+      POSTGRES_DB: ragdb
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ragpass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  # Приложение: ingestion + chunking + embedding (при старте через ingest.py)
+  # и API поиска/генерации ответа (main.py, FastAPI).
+  rag-app:
+    build: ./app
+    container_name: rag_app
+    depends_on:
+      - qdrant
+      - postgres
+    environment:
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ragdb
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ragpass
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app/documents:/app/documents
+
+volumes:
+  qdrant_storage:
+  pgdata:

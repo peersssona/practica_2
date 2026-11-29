@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+qdrant-client
+psycopg2-binary
+sentence-transformers
+pypdf
+python-docx
+openai
